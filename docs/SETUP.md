@@ -1,31 +1,75 @@
 # הגדרת סביבה — SETUP
 
-## דרישות מקדימות
-- Node.js 18+
-- Git
+_עדכון: 15.11.2026_
 
-## התקנה מקומית (מחשב חדש / אחרי clone)
-```bash
-git clone <repo-url>
-cd "Nadlan Al Hazman"
-npm install
-cp .env.example .env
-# ערוך את .env עם הפרטים שלך
-node index.js
+המערכת בנויה משני חלקים:
+
+| חלק | איפה רץ | מה עושה |
+|-----|---------|---------|
+| שרת (`index.js`) | Railway | שמירה, סינון, דשבורד, דיג'סט יומי ב-19:30 (WhatsApp + מייל) |
+| סורק מקומי (`local-scraper/`) | המחשב של אופק (IP ישראלי) | סורק יד2 ומדלן כל 30 דקות ושולח ל-`POST /api/ingest` |
+
+יד2 ומדלן חוסמים את ה-IP האמריקאי של Railway, ולכן הסורק **חייב** לרוץ ממחשב בישראל.
+
+---
+
+## מחשב חדש: הסורק המקומי
+
+**דרישות:** Git, Node 20 (פורטבילי ב-`%USERPROFILE%\tools\node-v20.19.1-win-x64\` או node רגיל ב-PATH), Google Chrome.
+
+```powershell
+cd "$env:USERPROFILE\Ofek-GitHub"
+git clone https://github.com/ofek7pass-arch/Nadlan-Al-Hazman.git "Nadlan Al Hazman"
+cd "Nadlan Al Hazman\local-scraper"
+& "$env:USERPROFILE\tools\node-v20.19.1-win-x64\npm.cmd" install   # או: npm install
+& "$env:USERPROFILE\tools\node-v20.19.1-win-x64\node.exe" scraper.js  # הרצת בדיקה ידנית
 ```
 
-## משתני סביבה נדרשים (.env)
-| משתנה | תיאור | איפה מקבלים |
-|--------|--------|-------------|
-| `TELEGRAM_BOT_TOKEN` | טוקן הבוט | @BotFather בטלגרם |
-| `NOTIFY_CHAT_ID` | מזהה הצ'אט לקבלת הודעות | @userinfobot בטלגרם |
+- **אין צורך ב-.env לסורק.** כתובת Railway מוגדרת כברירת מחדל בקוד. אפשר לדרוס אותה עם `RAILWAY_URL`.
+- **Chrome** מזוהה אוטומטית ב-`%LOCALAPPDATA%\Google\Chrome\Application` או ב-`Program Files`. אם הוא במקום אחר, מגדירים `CHROME_PATH`.
+- **הפילטרים** (חדרים, מחיר, מ"ר, רדיוס, עיר) נטענים מ-Railway (`/api/settings`). לא צריך להגדיר אותם מקומית.
+- **פרופיל Chrome** (`local-scraper/chrome-profile/`) לא מגובה. הוא נוצר מחדש בהרצה הראשונה, ולא צריך להתחבר לשום אתר.
+- `run.bat` משתמש בנתיב יחסי (`%~dp0`) וב-node פורטבילי, ואם הוא לא קיים, ב-node מה-PATH.
 
-## deploy ל-Railway
-1. `git push origin main`
-2. Railway יזהה אוטומטית ויפרוס
-3. וודא שמשתני הסביבה מוגדרים ב-Railway dashboard
-
-## בדיקה שהכל עובד
-```bash
-node test-scraper.js  # סריקת טסט
+### משימה מתוזמנת
+```powershell
+powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.claude\scripts\restore-scheduled-tasks.ps1"
 ```
+יוצר את `NadlanYad2Scraper` כל 30 דקות, ומריץ את `local-scraper\run.bat`. הפלט נכתב ל-`local-scraper\scraper.log`.
+
+### ✅ איך לוודא שזה באמת עובד
+**לא לסמוך על `LastTaskResult = 0`.** הוא רק אומר שהסקריפט לא קרס. בנובמבר 2026 הוא היה 0 במשך שבועיים, ולא נכנסה אף דירה.
+
+```powershell
+Get-Content "local-scraper\scraper.log" -Tail 12 -Encoding UTF8
+```
+הרצה תקינה נראית כך:
+```
+[yad2] אזור 52: 64 מודעות, 2 עמודים
+[yad2] מפתחות בפיד: yad2:40, platinum:3, kingOfTheHar:1, trio:3, leadingBroker:3
+[yad2] 68 מודעות → 60 ברדיוס
+[scraper] Railway: 0 חדשות, 0 הוסרו
+```
+- המספר ב-`NN מודעות →` צריך להיות קרוב למספר בשורה הראשונה (עשרות, לא בודדות).
+- אסור שתופיע שורת `⚠️ אזהרה`.
+- `0 חדשות` בהרצה הראשונה במחשב חדש זה תקין, כי הדירות כבר שמורות ב-Railway.
+
+---
+
+## השרת (Railway)
+
+Deploy: `git push origin main`. Railway פורס אוטומטית (Dockerfile).
+
+### משתני סביבה ב-Railway (הערכים נמצאים רק ב-Railway → Variables)
+| משתנה | תפקיד |
+|--------|-------|
+| `GREEN_API_INSTANCE_ID` | אינסטנס Green API (10 ספרות) |
+| `GREEN_API_TOKEN` | טוקן Green API (50 תווים) |
+| `GREEN_API_URL` | host של האינסטנס: `https://{4 ספרות}.api.greenapi.com` |
+| `BREVO_API_KEY` | שליחת מייל (Railway חוסם SMTP) |
+| `EMAIL_USER` | כתובת השולח (מאומתת ב-Brevo) |
+| `EMAIL_PASS` | גיבוי SMTP למקרה שאין `BREVO_API_KEY`. לא עובד מ-Railway (SMTP חסום), רק בהרצה מקומית |
+| `PUPPETEER_EXECUTABLE_PATH` | מוגדר בתוך ה-Dockerfile, לא צריך להגדיר אותו ב-Railway |
+| `PORT` | מוגדר אוטומטית ע"י Railway |
+
+הנתונים (דירות, הגדרות, נמענים) שמורים ב-Railway Volume ב-`/app/data`, ולא תלויים במחשב המקומי.

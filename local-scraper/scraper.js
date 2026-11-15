@@ -14,7 +14,18 @@ const madlan    = require('./madlan');
 const { haversineKm, baseCoords } = require('./geo');
 
 // ── הגדרות ──────────────────────────────────────────────────────
-const CHROME       = 'C:\\Users\\OfekPass\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe';
+// Chrome: CHROME_PATH אם הוגדר, אחרת המיקום הראשון שקיים (התקנה למשתמש או לכל המחשב)
+const CHROME_CANDIDATES = [
+  process.env.CHROME_PATH,
+  process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Google\\Chrome\\Application\\chrome.exe'),
+  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+].filter(Boolean);
+const CHROME = CHROME_CANDIDATES.find(p => fs.existsSync(p));
+if (!CHROME) {
+  console.error(`[scraper] Chrome לא נמצא. נבדקו: ${CHROME_CANDIDATES.join(' | ')}. הגדר CHROME_PATH`);
+  process.exit(1);
+}
 const RAILWAY_URL  = (process.env.RAILWAY_URL || 'https://nadlan-al-hazman-production.up.railway.app').replace(/\/$/, '');
 
 // תתי-אזורים ביד2 לסריקה (ניתן להרחיב). 52 = אזור גדרה-יבנה (כולל גן יבנה).
@@ -65,14 +76,23 @@ function buildUrl(areaDef, filters, page = 1) {
   return `https://www.yad2.co.il/realestate/rent/${areaDef.slug}?${p}`;
 }
 
+// מפתחות הפיד של יד2. ב-11/2026 יד2 איחדו את private+agency למפתח אחד בשם yad2
+// והוסיפו מקומות פרסום חדשים. נשארים גם המפתחות הישנים למקרה שיחזרו.
+const FEED_KEYS = ['yad2', 'private', 'agency', 'platinum', 'booster', 'kingOfTheHar', 'trio', 'leadingBroker'];
+
 function extractApartments(feed) {
-  const items = [
-    ...(feed.private || []),
-    ...(feed.agency  || []),
-    ...(feed.platinum || []),
-    ...(feed.booster  || []),
+  const raw = [
+    ...FEED_KEYS.flatMap(k => Array.isArray(feed[k]) ? feed[k] : []),
     ...((feed.yad1?.listingsByTiersMatch) || []),
+    ...((feed.yad1?.listingsByFullMatch) || []),
   ];
+  // אותה מודעה יכולה להופיע גם כמקודמת וגם ברשימה הרגילה
+  const seen = new Set();
+  const items = raw.filter(a => {
+    const key = a?.token || a?.orderId;
+    if (!key || seen.has(key)) return false;
+    seen.add(key); return true;
+  });
   return items.map(a => {
     const c = a.address?.coords || {};
     return {
@@ -121,6 +141,7 @@ async function loadPage(browser, url, attempts = 3) {
 async function scrapeArea(browser, areaDef, filters) {
   const areaApts = [];
   let totalPages = 1;
+  let reportedTotal = 0;
 
   for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
     const url = buildUrl(areaDef, filters, pageNum);
@@ -132,9 +153,18 @@ async function scrapeArea(browser, areaDef, filters) {
     }
     if (pageNum === 1 && result.pagination?.totalPages) {
       totalPages = Math.min(result.pagination.totalPages, 10);
+      if (totalPages === result.pagination.totalPages) reportedTotal = result.pagination.total || 0;
       console.log(`[yad2] אזור ${areaDef.area}: ${result.pagination.total} מודעות, ${totalPages} עמודים`);
     }
     areaApts.push(...extractApartments(result.feed));
+    if (pageNum === 1) {
+      const arrays = Object.entries(result.feed).filter(([, v]) => Array.isArray(v) && v.length).map(([k, v]) => `${k}:${v.length}`);
+      console.log(`[yad2] מפתחות בפיד: ${arrays.join(', ')}`);
+    }
+  }
+  // הגנה מ"הצלחה שקטה": אם יד2 משנים שוב את מבנה הפיד, נראה את זה בלוג
+  if (reportedTotal && areaApts.length < reportedTotal * 0.5) {
+    console.warn(`[yad2] ⚠️ אזהרה: יד2 מדווחים ${reportedTotal} מודעות אבל חולצו רק ${areaApts.length}. כנראה מבנה הפיד השתנה`);
   }
   return areaApts;
 }
