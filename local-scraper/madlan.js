@@ -1,18 +1,14 @@
 /**
  * מדלן — חילוץ דרך GraphQL API (api3)
  * רץ מקומית עם IP ישראלי. מחזיר מערך דירות מנורמל.
+ *
+ * מאוקטובר 2026 מדלן מאחורי Cloudflare: בקשת https רגילה מ-Node מקבלת 403 "Just a moment...".
+ * לכן נכנסים לאתר עם Chrome אמיתי (אותו דפדפן של יד2), עוברים את בדיקת Cloudflare,
+ * ושולחים את ה-GraphQL מתוך הדף עם fetch.
  */
-const https = require('https');
 const { haversineKm, baseCoords } = require('./geo');
 
-const GQL_HEADERS = {
-  'Content-Type':    'application/json',
-  'User-Agent':      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-  'Accept':          'application/json',
-  'Accept-Language': 'he-IL,he;q=0.9',
-  'Origin':          'https://www.madlan.co.il',
-  'Referer':         'https://www.madlan.co.il/',
-};
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 
 const SEARCH_QUERY = `
 query Search($q: SearchBulletinQueryInput!) {
@@ -52,38 +48,56 @@ function buildTags(bulletin) {
   return tags;
 }
 
-function gqlPage(filters, offset) {
-  return new Promise((resolve, reject) => {
-    const body = JSON.stringify({
-      query: SEARCH_QUERY,
-      variables: {
-        q: {
-          limit: 200,
-          offset,
-          userPreferences: {
-            location: [],
-            attributes: [
-              { operator: 'RANGE', field: 'price', intent: 'MUST', value: [filters.price.min, filters.price.max] },
-              { operator: 'RANGE', field: 'beds',  intent: 'MUST', value: [filters.rooms.min, filters.rooms.max] },
-            ],
-          },
-        },
+// פותח את מדלן בדפדפן ומחכה שבדיקת Cloudflare תעבור
+async function openSession(browser) {
+  const page = await browser.newPage();
+  await page.setUserAgent(UA);
+  await page.goto('https://www.madlan.co.il/', { waitUntil: 'networkidle2', timeout: 45000 });
+  for (let i = 0; i < 15 && /just a moment/i.test(await page.title()); i++) {
+    await new Promise(r => setTimeout(r, 2000));
+  }
+  if (/just a moment/i.test(await page.title())) {
+    await page.close();
+    throw new Error('Cloudflare לא שחרר את הדף אחרי 30 שניות');
+  }
+  return page;
+}
+
+async function gqlPage(page, filters, offset) {
+  const variables = {
+    q: {
+      limit: 200,
+      offset,
+      userPreferences: {
+        location: [],
+        attributes: [
+          { operator: 'RANGE', field: 'price', intent: 'MUST', value: [filters.price.min, filters.price.max] },
+          { operator: 'RANGE', field: 'beds',  intent: 'MUST', value: [filters.rooms.min, filters.rooms.max] },
+        ],
       },
-    });
-    const req = https.request({
-      hostname: 'www.madlan.co.il', path: '/api3', method: 'POST',
-      headers: { ...GQL_HEADERS, 'Content-Length': Buffer.byteLength(body) },
-    }, (res) => {
-      let d = ''; res.on('data', c => d += c);
-      res.on('end', () => {
-        try { resolve(JSON.parse(d)?.data?.searchBulletinWithUserPreferences || { total: 0, bulletins: [] }); }
-        catch (e) { reject(e); }
+    },
+  };
+  const r = await page.evaluate(async (query, variables) => {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 20000);
+    try {
+      const res = await fetch('/api3', {
+        method: 'POST', signal: ctrl.signal,
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ query, variables }),
       });
-    });
-    req.on('error', reject);
-    req.setTimeout(20000, () => { req.destroy(); reject(new Error('timeout')); });
-    req.write(body); req.end();
-  });
+      return { status: res.status, text: await res.text() };
+    } catch (e) { return { status: 0, text: String(e) }; }
+    finally { clearTimeout(t); }
+  }, SEARCH_QUERY, variables);
+
+  let json;
+  try { json = JSON.parse(r.text); }
+  catch { throw new Error(`HTTP ${r.status}, לא JSON: ${r.text.slice(0, 80).replace(/\s+/g, ' ')}`); }
+  if (json.errors?.length) throw new Error(`GraphQL errors: ${json.errors.map(e => e.message).join('; ')}`);
+  const data = json?.data?.searchBulletinWithUserPreferences;
+  if (!data || !Array.isArray(data.bulletins)) throw new Error('תשובה בלי searchBulletinWithUserPreferences');
+  return data;
 }
 
 function isCity(bulletin, cityName) {
@@ -101,7 +115,9 @@ function inRadius(bulletin, base, radiusKm) {
   return haversineKm(base.lat, base.lon, p.lat, p.lng) <= radiusKm;
 }
 
-async function scrape(filters) {
+// זורק שגיאה אם הסריקה לא הושלמה, כדי שהקורא לא יסמן את מדלן כ"נסרק".
+// סימון כזה גורם ל-Railway למחוק דירות מדלן קיימות כאילו נעלמו.
+async function scrape(filters, browser) {
   const cityName = filters.cityName || '';
   const radiusKm = filters.radiusKm || 0;
   const base = baseCoords(cityName);
@@ -111,28 +127,29 @@ async function scrape(filters) {
   let total = null, offset = 0;
   const matched = [];
 
-  while (true) {
-    if (total !== null && offset >= total) break;
+  const session = await openSession(browser);
+  try {
+    while (true) {
+      if (total !== null && offset >= total) break;
 
-    let page;
-    try {
-      page = await gqlPage(filters, offset);
-    } catch (err) {
-      console.error('[madlan] שגיאת GraphQL:', err.message);
-      break;
+      // שגיאה כאן עוצרת את כל הסריקה. גם תוצאה חלקית לא מסומנת כ"נסרק"
+      const page = await gqlPage(session, filters, offset);
+
+      if (total === null) {
+        total = page.total;
+        console.log(`[madlan] סה"כ ארצי: ${total}`);
+      }
+      if (!page.bulletins.length) break; // הגנה מלולאה אינסופית
+
+      const hits = page.bulletins.filter(b =>
+        b.dealType === 'unitRent' &&
+        (useRadius ? inRadius(b, base, radiusKm) : isCity(b, cityName))
+      );
+      matched.push(...hits);
+      offset += 200;
     }
-
-    if (total === null) {
-      total = page.total;
-      console.log(`[madlan] סה"כ ארצי: ${total}`);
-    }
-
-    const hits = page.bulletins.filter(b =>
-      b.dealType === 'unitRent' &&
-      (useRadius ? inRadius(b, base, radiusKm) : isCity(b, cityName))
-    );
-    matched.push(...hits);
-    offset += 200;
+  } finally {
+    await session.close();
   }
 
   console.log(`[madlan] נמצאו ${matched.length} שכירות ${useRadius ? `ברדיוס ${radiusKm} ק"מ מ-${cityName}` : `ב-${cityName}`}`);

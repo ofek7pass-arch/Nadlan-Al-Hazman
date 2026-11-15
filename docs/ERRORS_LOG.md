@@ -106,11 +106,15 @@ at /app/node_modules/undici/lib/web/webidl/index.js:537:48
 
 ---
 
-### 6.10.2026 — מדלן: GraphQL מחזיר HTML (פתוח ❌)
+### 6.10.2026 עד 15.11.2026 — מדלן: GraphQL מחזיר HTML (נפתר ✅ ב-15.11)
 **שגיאה:** `[madlan] שגיאת GraphQL: Unexpected token '<', "<!DOCTYPE "... is not valid JSON`
-**היסטוריה:** כשלים לסירוגין מ-7.7.2026. הצלחה אחרונה: 6.10.2026. מאז כל ההרצות נכשלות.
-**גורם:** לא נבדק עדיין. כנראה חסימת בוטים או שינוי endpoint (`api3`).
-**סיכון:** `madlan.scrape` בולע את השגיאה ומחזיר `[]`, ולכן מדלן מסומן "נסרק" ודירות מדלן ב-DB עלולות להימחק.
+**היסטוריה:** כשלים לסירוגין מ-7.7.2026. הצלחה אחרונה: 6.10.2026. מאז כל ההרצות נכשלו.
+**גורם:** מדלן הוסיפו **Cloudflare**. בקשת `https` רגילה מ-Node ל-`/api3` מקבלת `403` עם `server: cloudflare` ודף `<title>Just a moment...</title>` (בדיקת JS). ה-endpoint וה-query עצמם לא השתנו.
+**פתרון:** `madlan.js` לא משתמש יותר במודול `https`. הוא מקבל את ה-`browser` של Puppeteer (אותו Chrome של יד2), נכנס ל-`madlan.co.il/`, מחכה שהכותרת תפסיק להיות "Just a moment", ואז שולח את ה-GraphQL עם `fetch('/api3')` מתוך הדף. בדיקה ב-15.11: `total 2054`, ו-12 שכירות ברדיוס.
+**באג נלווה שתוקן ("הצלחה שקטה"):** `madlan.scrape` תפס את השגיאה, החזיר `[]`, ו-`scraper.js` הוסיף `'מדלן'` ל-`scannedSources`. ה-ingest ב-Railway מוחק דירות של מקור שסומן "נסרק" ולא הופיעו בו. עכשיו כל כשל (לא JSON, שגיאות GraphQL, Cloudflare שלא משחרר תוך 30 שניות) **זורק** שגיאה, ומדלן לא מסומן כנסרק. בלוג יופיע: `[madlan] ⚠️ הסריקה נכשלה, לא מסמן כנסרק`.
+**מניעה:**
+1. `Unexpected token '<'` = קיבלנו HTML במקום JSON. קודם בודקים `status` ו-`server` של התשובה: `cloudflare` + `Just a moment` = חסימת בוטים, ולא באג בקוד.
+2. אם Cloudflare יחמיר ויחסום גם את Chrome headless, האפשרויות לפי הסדר: `headless:false` (חלון מינימלי), ואז פרופיל Chrome קבוע עם cookie `cf_clearance`. לא להתחיל ב-proxy בתשלום.
 
 ---
 

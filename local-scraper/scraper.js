@@ -227,17 +227,18 @@ async function main() {
     }
   } catch (e) {
     console.error('[yad2] שגיאה:', e.message);
-  } finally {
-    await browser.close();
   }
 
-  // ── מדלן (GraphQL) — כבר מסונן לרדיוס בתוך madlan.scrape ──
+  // ── מדלן (GraphQL דרך Chrome בגלל Cloudflare) — כבר מסונן לרדיוס בתוך madlan.scrape ──
+  // רק אם הסריקה הושלמה מסמנים 'מדלן' כנסרק. אחרת Railway היה מוחק דירות מדלן קיימות
   try {
-    const madlanApts = await madlan.scrape(filters);
+    const madlanApts = await madlan.scrape(filters, browser);
     apartments.push(...madlanApts);
     scannedSources.push('מדלן');
   } catch (e) {
-    console.error('[madlan] שגיאה:', e.message);
+    console.error('[madlan] ⚠️ הסריקה נכשלה, לא מסמן כנסרק (לא נמחק מ-DB):', e.message);
+  } finally {
+    await browser.close();
   }
 
   // העשרת כל מודעה במרחק מעיר הבסיס (למיון בטאב — הקרובות קודם)
