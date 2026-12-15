@@ -70,7 +70,11 @@ async function sendDailyDigest() {
   }
 
   // אימות קישורים לפני שליחה — סינון מודעות מתות (404/410) כדי לא לשלוח תוכן סרק
-  const checked = await Promise.all(unnotified.map(async a => ({ a, r: await checkUrl(a.url) })));
+  // פייסבוק לא נבדק: בלי חשבון מחובר, פוסט בקבוצה סגורה עלול להיראות "לא נמצא" ולהימחק בטעות.
+  const checked = await Promise.all(unnotified.map(async a => ({
+    a,
+    r: /facebook\.com/.test(a.url || '') ? { status: 'skip-fb' } : await checkUrl(a.url),
+  })));
   const deadIds = checked.filter(x => x.r.status === 404 || x.r.status === 410).map(x => x.a.id);
   if (deadIds.length) {
     removeByIds(deadIds);           // מוחק מ-DB כדי שלא יופיעו גם בטאב
@@ -176,6 +180,62 @@ app.post('/api/ingest', (req, res) => {
 
     console.log(`[ingest] קיבלנו ${apartments.length} → ${filtered.length} פילטר → ${newCount} חדשות, ${removed} הוסרו (מקורות: ${scannedSources.join(',') || '—'})`);
     res.json({ received: apartments.length, filtered: filtered.length, saved: newCount, removed });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── פייסבוק (תוסף הכרום fb-extension) ──────────────────────────
+// התוסף קורא את הפוסטים שמוצגים למשתמש בקבוצה, ושולח את הטקסט לבדיקה.
+const { checkPost, toApartment } = require('./filters/fbPost');
+const FB_ID = /^fb_[A-Za-z0-9_-]{3,64}$/;
+
+// POST בדיקת פוסטים מול הקריטריונים. לא שומר כלום.
+// גוף: { group, posts: [{ id, text }] }  →  { results: [{ id, verdict, no, missing, ..., known }] }
+app.post('/api/fb/check', (req, res) => {
+  try {
+    const posts = Array.isArray(req.body?.posts) ? req.body.posts.slice(0, 50) : [];
+    const group = String(req.body?.group || '').slice(0, 200);
+    const { filters } = loadConfig();
+    const results = posts
+      .filter(p => p && FB_ID.test(p.id) && typeof p.text === 'string')
+      .map(p => {
+        const r = checkPost(p.text.slice(0, 5000), group, filters);
+        return {
+          id: p.id,
+          verdict: r.verdict,
+          no: r.no,
+          missing: r.missing,
+          amenities: r.amenities || [],
+          place: r.place,
+          distance_km: r.distance_km,
+          price: r.parsed.price,
+          rooms: r.parsed.rooms,
+          size_sqm: r.parsed.size_sqm,
+          known: !isNew(p.id),
+        };
+      });
+    res.json({ results });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST שמירת פוסט שהמשתמש בחר ("שלח לסוכן"). עוקף את הפילטר, כי המשתמש החליט.
+// נכנס לטאב התוצאות ולדיג'סט היומי כמו כל דירה.
+app.post('/api/fb/save', (req, res) => {
+  try {
+    const { id, text, url, group } = req.body || {};
+    if (!FB_ID.test(id || '') || typeof text !== 'string' || !text.trim()) {
+      return res.status(400).json({ error: 'חסר id או text' });
+    }
+    // קישור ריק היה מפיל את בדיקת הקישורים בדיג'סט, לכן תמיד יש קישור לפייסבוק
+    const cleanUrl = /^https:\/\/(www\.|m\.)?facebook\.com\//.test(url || '') ? url : 'https://www.facebook.com/groups/';
+    const apt = toApartment({ id, text, url: cleanUrl, group: String(group || '').slice(0, 200) }, loadConfig().filters);
+    const wasNew = isNew(id);
+    save(apt);
+    console.log(`[fb] ${wasNew ? 'נשמר' : 'עודכן'} ${id}: ${apt.address || '?'} ${apt.price || '?'}₪ ${apt.rooms || '?'} חד'`);
+    res.json({ ok: true, new: wasNew });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

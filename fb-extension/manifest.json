@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "סוכן נדל\"ן - קבוצות פייסבוק",
+  "version": "1.0.0",
+  "description": "מסמן פוסטים בקבוצות פייסבוק שמתאימים לקריטריונים של סוכן הנדל\"ן, ושולח אותם לסוכן בלחיצה.",
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://www.facebook.com/*"],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "host_permissions": ["https://nadlan-al-hazman-production.up.railway.app/*"]
+}

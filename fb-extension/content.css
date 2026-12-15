@@ -1,0 +1,51 @@
+/* מסגרת סביב פוסט לפי התוצאה. משתמשים במאפיין data ולא ב-class, כי פייסבוק דורס class. */
+[data-nadlan-verdict="match"] { outline: 3px solid #16a34a !important; outline-offset: -3px; border-radius: 8px; }
+[data-nadlan-verdict="maybe"] { outline: 3px solid #eab308 !important; outline-offset: -3px; border-radius: 8px; }
+
+.nadlan-badge {
+  direction: rtl;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 8px 12px 4px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font: 600 13px/1.4 system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  color: #0f172a;
+}
+.nadlan-badge.nadlan-match { background: #dcfce7; }
+.nadlan-badge.nadlan-maybe { background: #fef9c3; }
+.nadlan-badge.nadlan-no    { background: #f1f5f9; color: #64748b; font-weight: 500; padding: 4px 12px; }
+
+.nadlan-facts { font-weight: 500; }
+.nadlan-badge button {
+  margin-inline-start: auto;
+  border: 0;
+  border-radius: 6px;
+  padding: 5px 12px;
+  font: inherit;
+  cursor: pointer;
+  background: #0f172a;
+  color: #fff;
+}
+.nadlan-badge.nadlan-no button { background: transparent; color: #64748b; text-decoration: underline; padding: 2px 4px; }
+.nadlan-badge button:disabled { opacity: .6; cursor: default; }
+.nadlan-badge button.nadlan-done { background: #16a34a; color: #fff; text-decoration: none; }
+
+.nadlan-pill {
+  position: fixed;
+  bottom: 16px;
+  left: 16px;
+  z-index: 2147483000;
+  direction: rtl;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: #0f172a;
+  color: #fff;
+  font: 600 13px/1.4 system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .25);
+  cursor: pointer;
+  user-select: none;
+}
+.nadlan-pill.nadlan-error { background: #b91c1c; }

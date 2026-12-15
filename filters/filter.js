@@ -104,4 +104,4 @@ function applyFilters(apartments, filters) {
   return result;
 }
 
-module.exports = { applyFilters };
+module.exports = { applyFilters, matchesPropertyType, hasAmenity, PROPERTY_TYPE_KEYWORDS };

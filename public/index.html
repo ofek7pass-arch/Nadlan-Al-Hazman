@@ -470,6 +470,7 @@
   .tag-yad2   { background: #FEF3C7; color: #92400E; }
   .tag-madlan { background: #DBEAFE; color: #1E40AF; }
   .tag-tg     { background: #E0F2FE; color: #0C4A6E; }
+  .tag-fb     { background: #E7EEFB; color: #1D3F8F; }
 
   .apt-details {
     font-size: 14px;
@@ -577,6 +578,16 @@
         <div class="source-name">קבוצות טלגרם</div>
         <div class="source-desc">סריקת קבוצות טלגרם לדירות — הדבק קישור קבוצה</div>
         <input class="tg-input" type="text" placeholder="t.me/group_name או @GroupName">
+      </div>
+
+      <!-- Facebook (דרך תוסף הכרום) -->
+      <div class="source-card">
+        <div class="source-header">
+          <div class="source-logo logo-tg" style="background:#1877F2;color:#fff;">f</div>
+          <span class="badge-connected">דרך התוסף</span>
+        </div>
+        <div class="source-name">קבוצות פייסבוק</div>
+        <div class="source-desc">לא נסרק אוטומטית. כשגוללים בקבוצה בכרום, התוסף מסמן פוסטים מתאימים ו"שלח לסוכן" מוסיף אותם לכאן</div>
       </div>
 
     </div>
@@ -1178,7 +1189,8 @@ async function loadResults() {
         price: apt.price ? apt.price.toLocaleString('he-IL') + ' ₪' : 'מחיר לא צוין',
         source: apt.source || '',
         sourceClass: apt.source && apt.source.includes('יד2') ? 'tag-yad2' :
-                     apt.source && apt.source.includes('מדלן') ? 'tag-madlan' : 'tag-tg',
+                     apt.source && apt.source.includes('מדלן') ? 'tag-madlan' :
+                     apt.source && apt.source.includes('פייסבוק') ? 'tag-fb' : 'tag-tg',
         desc: apt.description || '',
         time: apt.last_seen ? 'עודכן: ' + fmtIsraelTime(apt.last_seen) : '',
         url: apt.url || '#'
