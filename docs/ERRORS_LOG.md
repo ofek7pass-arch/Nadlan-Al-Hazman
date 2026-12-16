@@ -19,6 +19,20 @@ error message here
 
 ## שגיאות פתורות
 
+### 16.12.2026 — הבנייה ב-Railway נכשלת: חבילות bullseye החזירו 404
+**תיאור:** push של תוסף הפייסבוק לא עלה. Railway המשיך להריץ את הגרסה מיולי, בלי שום התראה. הדבר היחיד שנראה מבחוץ היה שה-endpoint החדש מחזיר 404.
+**סביבה:** Railway (Dockerfile)
+**שגיאה מדויקת:**
+```
+E: Failed to fetch http://deb.debian.org/debian-security/pool/updates/main/n/nss/libnss3_... 404 Not Found
+E: Unable to fetch some archives, maybe run apt-get update or try with --fix-missing?
+```
+**גורם:** `node:20-bullseye`. התמיכה ב-Debian 11 הסתיימה, והחבילות ירדו מהשרתים. ההתקנה של chromium נפלה.
+**פתרון:** מעבר ל-`node:20-bookworm`, והסרת chromium מה-Dockerfile (לא בשימוש בשרת, כי יד2 ומדלן נסרקים מקומית).
+**מניעה בעתיד:** אחרי כל push לבדוק שהגרסה החדשה באמת עלתה (endpoint חדש עונה / שינוי נראה בדשבורד), ולא להניח. בנייה כושלת לא מורידה את האתר, ולכן לא שמים לב אליה. הקומיטים הקודמים (נובמבר) נגעו רק ב-`local-scraper/`, ולכן לא נפגעו.
+
+---
+
 ### 27.05.2026 — ReferenceError: File is not defined
 **תיאור:** האפליקציה קרסה ב-Railway מיד בהפעלה
 **סביבה:** Railway (Deploy)

@@ -1,8 +1,9 @@
-FROM node:20-bullseye
+FROM node:20-bookworm
 
-# Install Chromium + native build tools for better-sqlite3
+# כלי בנייה ל-better-sqlite3 (גיבוי, אם אין לו גרסה מוכנה).
+# Chromium הוסר ב-12.2026: יד2 ומדלן נסרקים מהמחשב המקומי ולא מהשרת.
+# הבסיס עבר מ-bullseye ל-bookworm, כי חבילות האבטחה של bullseye הוסרו (404) והבנייה נכשלה.
 RUN apt-get update && apt-get install -y \
-    chromium \
     python3 \
     make \
     g++ \
@@ -11,9 +12,7 @@ RUN apt-get update && apt-get install -y \
 
 WORKDIR /app
 
-# Use system Chromium, skip Puppeteer's Chrome download
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
-ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
 ENV NODE_ENV=production
 
 COPY package*.json ./

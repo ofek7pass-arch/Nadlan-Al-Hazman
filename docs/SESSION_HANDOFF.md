@@ -136,6 +136,6 @@ cd "C:\Users\OfekPass\Ofek-GitHub\Nadlan Al Hazman\local-scraper"
 ---
 
 ## ניקוי/שיפורים אופציונליים לעתיד
-- **Dockerfile** עדיין מתקין chromium — מיותר עכשיו (יד2/מדלן לא נסרקים בשרת). אפשר לפשט לבנייה מהירה.
+- ~~**Dockerfile** עדיין מתקין chromium~~. בוצע ב-16.12.2026: הוסר, והבסיס עבר ל-bookworm (ראה ERRORS_LOG).
 - **scrapers/madlan.js + scrapers/yad2.js + puppeteerHelper.js** בצד השרת — לא בשימוש ב-runScan (רק ב-debug-scan שהוסר). אפשר למחוק.
 - **matchedAmenities** מחושב אך לא מוצג ב-UI/דיג'סט — לחווט תצוגה.
